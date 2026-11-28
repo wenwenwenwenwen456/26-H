@@ -1,3 +1,24 @@
+## 项目代码说明
+
+26-H 是基于 TI MSPM0G3507 的双电机循迹小车固件。
+
+| 文件 | 作用 | 主要函数 |
+|---|---|---|
+| `empty.c` | 程序入口，初始化外设，定时读取灰度数据并刷新 OLED。 | `main()`、`SysTick_Handler()` |
+| `src/gray.c` / `gray.h` | 依次采样八路灰度信号，将 ADC 读数打包成一帧。 | `gray_read_channel()`、`gray_read_frame()` |
+| `src/line_follow.c` / `line_follow.h` | 利用黑白标定结果估算黑线位置，计算两路电机输出。 | `line_follow_calibrate()`、`line_follow_step()` |
+| `src/track_drive.c` / `track_drive.h` | 管理按键标定、启动和停车，运行时丢线或采样失败会停车。 | `track_drive_handle_keys()`、`track_drive_on_frame()` |
+| `src/motor.c` / `motor.h` | 驱动 TB6612，设置两路电机的方向和 PWM 占空比。 | `motor_init()`、`motor_set_speed()` |
+| `src/encoder.c` / `encoder.h` | 初始化并读取两路车轮编码器的计数，供调试时观察。 | `encoder_init()`、`encoder_read()` |
+| `src/oled.c` / `oled.h` | 驱动 I²C OLED，显示灰度读数和运行状态。 | `oled_init()`、`oled_update()` |
+| `src/key.c` / `key.h` | 按 1 毫秒节拍扫描和消抖，提供按键按下事件。 | `key_tick_1ms()`、`key_take_press_events()` |
+| `src/buzzer.c` / `buzzer.h` | 发出定时蜂鸣提示，到时自动关闭。 | `buzzer_beep()`、`buzzer_update()` |
+
+**程序流程**
+
+- 默认联调模式（`APP_KEYS_ENABLED=0`）下，`empty.c` 每 10 毫秒读取一帧灰度数据，按阈值控制两路电机启停。电机启动时使用 50% PWM 占空比。
+- 启用按键循迹模式（`APP_KEYS_ENABLED=1`）后，灰度帧先交给 `track_drive.c`。进入循迹状态后，`line_follow.c` 根据黑线位置计算输出，再由 `motor.c` 设置两路电机。
+
 # 引脚分配表 — MSPM0G3507（64 LQFP / PM）· 天猛星开发板
 
 > 本表是**唯一权威**的引脚约定。代码中使用的引脚必须与此表一致；
