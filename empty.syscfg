@@ -1,0 +1,133 @@
+/**
+ * These arguments were used when this file was generated. They will be automatically applied on subsequent loads
+ * via the GUI or CLI. Run CLI with '--help' for additional information on how to override these arguments.
+ */
+//@cliArgs --device "MSPM0G350X" --package "LQFP-64(PM)" --part "Default"
+//@v2CliArgs --device "MSPM0G3507" --package "LQFP-64(PM)"
+// @cliArgs --board /ti/boards/LP_MSPM0G3507 --rtos nortos
+
+/**
+ * Import the modules used in this configuration.
+ */
+const SYSCTL = scripting.addModule("/ti/driverlib/SYSCTL");
+const GPIO = scripting.addModule("/ti/driverlib/GPIO", {}, false);
+const GPIO_MOTOR = GPIO.addInstance();
+const PWM = scripting.addModule("/ti/driverlib/PWM", {}, false);
+const PWM_MOTOR = PWM.addInstance();
+const QEI = scripting.addModule("/ti/driverlib/QEI", {}, false);
+const QEI_ENCODER = QEI.addInstance();
+const GPIO_ENCODER = GPIO.addInstance();
+const GPIO_KEYS = GPIO.addInstance();
+const GPIO_BUZZER = GPIO.addInstance();
+const GPIO_GRAY = GPIO.addInstance();
+const ADC12 = scripting.addModule("/ti/driverlib/ADC12", {}, false);
+const ADC_GRAY = ADC12.addInstance();
+const I2C = scripting.addModule("/ti/driverlib/I2C", {}, false);
+const I2C_OLED = I2C.addInstance();
+
+/**
+ * Write custom configuration values to the imported modules.
+ */
+
+const Board = scripting.addModule("/ti/driverlib/Board", {}, false);
+
+SYSCTL.forceDefaultClkConfig = true;
+
+GPIO_MOTOR.$name = "GPIO_MOTOR";
+GPIO_MOTOR.port = "PORTB";
+GPIO_MOTOR.associatedPins.create(5);
+GPIO_MOTOR.associatedPins[0].$name = "AIN1";
+GPIO_MOTOR.associatedPins[0].pin.$assign = "PB2";
+GPIO_MOTOR.associatedPins[0].initialValue = "SET";
+GPIO_MOTOR.associatedPins[1].$name = "AIN2";
+GPIO_MOTOR.associatedPins[1].pin.$assign = "PB3";
+GPIO_MOTOR.associatedPins[1].initialValue = "SET";
+GPIO_MOTOR.associatedPins[2].$name = "BIN1";
+GPIO_MOTOR.associatedPins[2].pin.$assign = "PB12";
+GPIO_MOTOR.associatedPins[2].initialValue = "SET";
+GPIO_MOTOR.associatedPins[3].$name = "BIN2";
+GPIO_MOTOR.associatedPins[3].pin.$assign = "PB13";
+GPIO_MOTOR.associatedPins[3].initialValue = "SET";
+GPIO_MOTOR.associatedPins[4].$name = "STBY";
+GPIO_MOTOR.associatedPins[4].pin.$assign = "PB4";
+GPIO_MOTOR.associatedPins[4].initialValue = "SET";
+
+// 32 MHz BUSCLK / 1600 counts = 20 kHz. motor_init starts the counter.
+PWM_MOTOR.$name = "PWM_MOTOR";
+PWM_MOTOR.timerCount = 1600;
+PWM_MOTOR.timerStartTimer = false;
+PWM_MOTOR.peripheral.$assign = "TIMA1";
+PWM_MOTOR.peripheral.ccp0Pin.$assign = "PB0";
+PWM_MOTOR.peripheral.ccp1Pin.$assign = "PB1";
+PWM_MOTOR.PWM_CHANNEL_0.$name = "PWMA";
+PWM_MOTOR.PWM_CHANNEL_0.shadowUpdateMode = "ZERO_EVT";
+PWM_MOTOR.PWM_CHANNEL_1.$name = "PWMB";
+PWM_MOTOR.PWM_CHANNEL_1.shadowUpdateMode = "ZERO_EVT";
+
+QEI_ENCODER.$name = "QEI_ENCODER";
+QEI_ENCODER.loadValue = 65535;
+QEI_ENCODER.peripheral.$assign = "TIMG8";
+QEI_ENCODER.peripheral.ccp0Pin.$assign = "PB10";
+QEI_ENCODER.peripheral.ccp1Pin.$assign = "PB11";
+
+GPIO_ENCODER.$name = "GPIO_ENCODER";
+GPIO_ENCODER.port = "PORTA";
+GPIO_ENCODER.associatedPins.create(2);
+GPIO_ENCODER.associatedPins[0].$name = "E2A";
+GPIO_ENCODER.associatedPins[0].direction = "INPUT";
+GPIO_ENCODER.associatedPins[0].interruptEn = true;
+GPIO_ENCODER.associatedPins[0].polarity = "RISE_FALL";
+GPIO_ENCODER.associatedPins[0].pin.$assign = "PA29";
+GPIO_ENCODER.associatedPins[1].$name = "E2B";
+GPIO_ENCODER.associatedPins[1].direction = "INPUT";
+GPIO_ENCODER.associatedPins[1].interruptEn = true;
+GPIO_ENCODER.associatedPins[1].polarity = "RISE_FALL";
+GPIO_ENCODER.associatedPins[1].pin.$assign = "PA30";
+
+GPIO_KEYS.$name = "GPIO_KEYS";
+GPIO_KEYS.port = "PORTB";
+GPIO_KEYS.associatedPins.create(3);
+GPIO_KEYS.associatedPins[0].$name = "KEY1";
+GPIO_KEYS.associatedPins[0].direction = "INPUT";
+GPIO_KEYS.associatedPins[0].internalResistor = "PULL_UP";
+GPIO_KEYS.associatedPins[0].pin.$assign = "PB6";
+GPIO_KEYS.associatedPins[1].$name = "KEY2";
+GPIO_KEYS.associatedPins[1].direction = "INPUT";
+GPIO_KEYS.associatedPins[1].internalResistor = "PULL_UP";
+GPIO_KEYS.associatedPins[1].pin.$assign = "PB7";
+GPIO_KEYS.associatedPins[2].$name = "KEY3";
+GPIO_KEYS.associatedPins[2].direction = "INPUT";
+GPIO_KEYS.associatedPins[2].internalResistor = "PULL_UP";
+GPIO_KEYS.associatedPins[2].pin.$assign = "PB8";
+
+GPIO_BUZZER.$name = "GPIO_BUZZER";
+GPIO_BUZZER.port = "PORTB";
+GPIO_BUZZER.associatedPins[0].$name = "OUTPUT";
+GPIO_BUZZER.associatedPins[0].pin.$assign = "PB9";
+GPIO_BUZZER.associatedPins[0].initialValue = "SET";
+
+GPIO_GRAY.$name = "GPIO_GRAY";
+GPIO_GRAY.port = "PORTB";
+GPIO_GRAY.associatedPins.create(3);
+GPIO_GRAY.associatedPins[0].$name = "AD0";
+GPIO_GRAY.associatedPins[0].pin.$assign = "PB23";
+GPIO_GRAY.associatedPins[1].$name = "AD1";
+GPIO_GRAY.associatedPins[1].pin.$assign = "PB26";
+GPIO_GRAY.associatedPins[2].$name = "AD2";
+GPIO_GRAY.associatedPins[2].pin.$assign = "PB27";
+
+ADC_GRAY.$name = "ADC_GRAY";
+ADC_GRAY.sampClkSrc = "DL_ADC12_CLOCK_ULPCLK";
+ADC_GRAY.sampClkDiv = "DL_ADC12_CLOCK_DIVIDE_8";
+ADC_GRAY.adcMem0chansel = "DL_ADC12_INPUT_CHAN_4";
+ADC_GRAY.sampleTime0 = "8 us";
+ADC_GRAY.powerDownMode = "DL_ADC12_POWER_DOWN_MODE_MANUAL";
+ADC_GRAY.peripheral.$assign = "ADC0";
+ADC_GRAY.peripheral.adcPin4.$assign = "PB25";
+
+I2C_OLED.$name = "I2C_OLED";
+I2C_OLED.basicEnableController = true;
+I2C_OLED.basicControllerBusSpeed = 100000;
+I2C_OLED.peripheral.$assign = "I2C0";
+I2C_OLED.peripheral.sdaPin.$assign = "PA0";
+I2C_OLED.peripheral.sclPin.$assign = "PA1";
