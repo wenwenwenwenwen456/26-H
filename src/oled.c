@@ -15,7 +15,6 @@
 #define OLED_CELL_PIXELS 6U
 #define OLED_I2C_POLL_LIMIT 200U
 #define OLED_CYCLES_PER_US (CPUCLK_FREQ / 1000000U)
-#define OLED_I2C_ERRORS (DL_I2C_CONTROLLER_STATUS_ERROR | DL_I2C_CONTROLLER_STATUS_ARBITRATION_LOST)
 #define OLED_I2C_ERROR_FLAGS (DL_I2C_INTERRUPT_CONTROLLER_NACK | \
                              DL_I2C_INTERRUPT_CONTROLLER_ARBITRATION_LOST)
 
@@ -110,7 +109,6 @@ static bool oled_send(const uint8_t *packet, uint8_t length)
     // I2C_ERR_13 requires waiting three functional clock cycles before status reads.
     delay_cycles(4U * OLED_CYCLES_PER_US);
     if (oled_wait_idle() &&
-        (DL_I2C_getControllerStatus(I2C_OLED_INST) & OLED_I2C_ERRORS) == 0U &&
         DL_I2C_getRawInterruptStatus(I2C_OLED_INST, OLED_I2C_ERROR_FLAGS) == 0U) {
         return true;
     }
@@ -170,6 +168,7 @@ void oled_write_string(uint8_t row, uint8_t column, const char *text)
         return;
     }
 
+    uint8_t *line = &oled_text[row * OLED_ROW_CELLS];
     while (column < OLED_TEXT_COLUMNS && *text != '\0') {
         uint8_t character = (uint8_t) *text++;
         if (character >= 'a' && character <= 'z') {
@@ -178,7 +177,10 @@ void oled_write_string(uint8_t row, uint8_t column, const char *text)
         if (character < ' ' || character > 'Z') {
             character = '?';
         }
-        oled_text[row * OLED_ROW_CELLS + column++] = character;
+        line[column++] = character;
+    }
+    while (column < OLED_TEXT_COLUMNS) {
+        line[column++] = ' ';
     }
 }
 

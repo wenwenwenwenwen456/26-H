@@ -4,10 +4,10 @@
 
 | 文件 | 作用 | 主要函数 |
 |---|---|---|
-| `empty.c` | 程序入口，初始化外设，定时读取灰度数据并刷新 OLED。 | `main()`、`SysTick_Handler()` |
+| `empty.c` | 程序入口，选择运行模式，初始化外设，定时读取灰度数据并刷新 OLED。 | `main()`、`SysTick_Handler()` |
 | `src/gray.c` / `gray.h` | 依次采样八路灰度信号，将 ADC 读数打包成一帧。 | `gray_read_channel()`、`gray_read_frame()` |
 | `src/line_follow.c` / `line_follow.h` | 利用黑白标定结果估算黑线位置，计算两路电机输出。 | `line_follow_calibrate()`、`line_follow_step()` |
-| `src/track_drive.c` / `track_drive.h` | 管理按键标定、启动和停车，运行时丢线或采样失败会停车。 | `track_drive_handle_keys()`、`track_drive_on_frame()` |
+| `src/track_drive.c` / `track_drive.h` | 管理自动循迹启动、按键标定和停车。 | `track_drive_on_auto_frame()`、`track_drive_handle_keys()`、`track_drive_on_frame()` |
 | `src/motor.c` / `motor.h` | 驱动 TB6612，设置两路电机的方向和 PWM 占空比。 | `motor_init()`、`motor_set_speed()` |
 | `src/encoder.c` / `encoder.h` | 初始化并读取两路车轮编码器的计数，供调试时观察。 | `encoder_init()`、`encoder_read()` |
 | `src/oled.c` / `oled.h` | 驱动 I²C OLED，显示灰度读数和运行状态。 | `oled_init()`、`oled_update()` |
@@ -16,8 +16,9 @@
 
 **程序流程**
 
-- 默认联调模式（`APP_KEYS_ENABLED=0`）下，`empty.c` 每 10 毫秒读取一帧灰度数据，按阈值控制两路电机启停。电机启动时使用 50% PWM 占空比。
-- 启用按键循迹模式（`APP_KEYS_ENABLED=1`）后，灰度帧先交给 `track_drive.c`。进入循迹状态后，`line_follow.c` 根据黑线位置计算输出，再由 `motor.c` 设置两路电机。
+- 默认自动循迹模式（`APP_AUTO_TRACK_ENABLED=1`）使用预设的黑白参考值。每 10 毫秒读取一帧灰度数据，连续 3 帧检测到黑线后启动电机。
+- 设为 `APP_AUTO_TRACK_ENABLED=0`、`APP_KEYS_ENABLED=1` 可启用按键标定和循迹。两种循迹模式都根据黑线位置调整电机输出，运行时连续丢线或 ADC 采样失败会停车。
+- 两个开关都设为 `0` 时进入联调模式，按灰度阈值控制两路电机启停，电机启动时使用 50% PWM 占空比。
 
 # 引脚分配表 — MSPM0G3507（64 LQFP / PM）· 天猛星开发板
 

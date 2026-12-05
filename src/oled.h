@@ -14,7 +14,7 @@ bool oled_init(uint8_t height);
 /* Queue a blank screen. Row and column coordinates are zero-based. */
 void oled_clear(void);
 
-/* Queue text to the end of the line. Lowercase letters use uppercase glyphs. */
+/* Queue text, padding to the last text column. Lowercase uses uppercase glyphs. */
 void oled_write_string(uint8_t row, uint8_t column, const char *text);
 
 /* Queue a right-aligned signed decimal field. Overflowing fields show '#'. */

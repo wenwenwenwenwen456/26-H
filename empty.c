@@ -40,31 +40,44 @@
 #include "src/track_drive.h"
 
 #ifndef APP_KEYS_ENABLED
-#define APP_KEYS_ENABLED 0
+#define APP_KEYS_ENABLED 1
 #endif
+
+#ifndef APP_AUTO_TRACK_ENABLED
+#define APP_AUTO_TRACK_ENABLED 1
+#endif
+
+#define APP_MANUAL_TRACK_ENABLED (APP_KEYS_ENABLED && !APP_AUTO_TRACK_ENABLED)
+#define APP_TRACK_ENABLED (APP_MANUAL_TRACK_ENABLED || APP_AUTO_TRACK_ENABLED)
+
+/* 按键触发蜂鸣器后持续60ms 主循环每10ms读取一次灰度传感器数值 每隔200ms更新OLED显示 每2ms传输一次OLED数据 */
 
 #define KEY_BEEP_MS 60U
 #define GRAY_SCAN_INTERVAL_MS 10U
 #define OLED_CONTENT_INTERVAL_MS 200U
 #define OLED_TRANSFER_INTERVAL_MS 2U
 
-#if !APP_KEYS_ENABLED
-/* Bench test defaults for the 12-bit ADC. Adjust against the OLED readings. */
+/* 测试功能启动时的配置。测试功能下传感器黑色阈值为2048。若读取值低于此阈值则认为是白色，高于此阈值则认为是黑色 */
+
+#if !APP_TRACK_ENABLED
 #define GRAY_BLACK_THRESHOLD 2048U
 #define GRAY_BLACK_IS_HIGH 1
 #endif
 
-/* Debugger watch: turn the wheels by hand and observe e1/e2. */
+/* 保持编码器读取到的左右轮计数 */
 static volatile encoder_counts_t wheel_counts;
-/* Debugger watch: gray_samples.raw[0..7] is CH1 through CH8. */
+/*保持最近一次灰度传感器数据，raw[0..7]对应8个灰度传感器通道，若gray_valid为true则表示数据有效。若oled_ready为true则表示OLED数据已准备就绪 */
 static volatile gray_frame_t gray_samples;
 static volatile bool gray_valid;
 static volatile bool oled_ready;
 static volatile uint32_t app_ms;
 
-#if !APP_KEYS_ENABLED
+/* 测试功能下的灰度传感器数据驱动电机的开关状态 */
+#if !APP_TRACK_ENABLED
 static bool motor_a_on;
 static bool motor_b_on;
+
+/* 初始化灰度传感器驱动电机的测试功能。该函数配置PWM输出以50%占空比驱动电机，并将电机保持在停止状态。 */
 
 static void init_gray_motor_test(void)
 {
@@ -73,7 +86,7 @@ static void init_gray_motor_test(void)
         GPIO_MOTOR_AIN1_PIN | GPIO_MOTOR_AIN2_PIN |
         GPIO_MOTOR_BIN1_PIN | GPIO_MOTOR_BIN2_PIN);
 
-    /* Edge-aligned down count with LOAD = 1599: CC = 799 gives 50%. */
+    /* 输出50%占空比PWM波 */
     const uint32_t compare = DL_TimerA_getLoadValue(PWM_MOTOR_INST) / 2U;
     DL_TimerA_setCaptCompUpdateMethod(PWM_MOTOR_INST,
         DL_TIMER_CC_UPDATE_METHOD_IMMEDIATE, GPIO_PWM_MOTOR_C0_IDX);
@@ -117,8 +130,15 @@ static void drive_motors_from_gray(const gray_frame_t *frame)
 
 static void show_gray_on_oled(void)
 {
-#if APP_KEYS_ENABLED
+#if APP_TRACK_ENABLED
     static const char *const state_text[] = {
+#if APP_AUTO_TRACK_ENABLED
+        [TRACK_LOW_CONTRAST] = "GRAY REF ERROR",
+        [TRACK_READY] = "WAIT BLACK LINE",
+        [TRACK_RUNNING] = "RUNNING",
+        [TRACK_LINE_LOST] = "LINE LOST RESET",
+        [TRACK_ADC_ERROR] = "ADC ERROR RESET",
+#else
         [TRACK_WAIT_WHITE] = "WHITE THEN K1",
         [TRACK_CAPTURE_WHITE] = "SAMPLING WHITE",
         [TRACK_SWEEP_BLACK] = "SWEEP BLACK K1 SAVE",
@@ -127,47 +147,51 @@ static void show_gray_on_oled(void)
         [TRACK_RUNNING] = "RUNNING K3 STOP",
         [TRACK_LINE_LOST] = "LINE LOST K2 RETRY",
         [TRACK_ADC_ERROR] = "ADC ERROR K2 RETRY",
+#endif
     };
     const track_drive_status_t drive = track_drive_get_status();
-    oled_write_string(0, 0, "                     ");
     oled_write_string(0, 0, state_text[drive.state]);
     if (gray_valid) {
-        oled_write_string(1, 0, "E:      A:    B:     ");
+        oled_write_string(1, 0, "E:      A:    B:");
         oled_write_number(1, 2, drive.command.position, 5);
         oled_write_number(1, 10, drive.command.left, 4);
         oled_write_number(1, 16, drive.command.right, 4);
     } else {
-        oled_write_string(1, 0, "ADC WAIT             ");
+        oled_write_string(1, 0, "ADC WAIT");
     }
 #else
+    static const char *const motor_text[2][2] = {
+        {"A:OFF B:OFF", "A:OFF B:ON"},
+        {"A:ON  B:OFF", "A:ON  B:ON"},
+    };
     oled_write_string(0, 0, "GRAY MOTOR PWM50");
-    oled_write_string(1, 0, gray_valid ? "A:    B:             " : "ADC WAIT             ");
-    if (gray_valid) {
-        oled_write_string(1, 2, motor_a_on ? "ON" : "OFF");
-        oled_write_string(1, 8, motor_b_on ? "ON" : "OFF");
-    }
+    oled_write_string(1, 0, gray_valid ? motor_text[motor_a_on][motor_b_on] : "ADC WAIT");
 #endif
+    if (!gray_valid) {
+        oled_write_string(2, 0, "---- ---- ---- ----");
+        oled_write_string(3, 0, "---- ---- ---- ----");
+        return;
+    }
     for (uint8_t index = 0; index < GRAY_CHANNEL_COUNT; ++index) {
         const uint8_t row = 2U + index / 4U;
         const uint8_t column = (index % 4U) * 5U;
-        if (gray_valid) {
-            oled_write_number(row, column, gray_samples.raw[index], 4);
-        } else {
-            oled_write_string(row, column, "----");
-        }
+        oled_write_number(row, column, gray_samples.raw[index], 4);
     }
 }
 
 int main(void)
 {
     SYSCFG_DL_init();
-#if APP_KEYS_ENABLED
+#if APP_TRACK_ENABLED
     motor_init();
+#if APP_AUTO_TRACK_ENABLED
+    track_drive_init_auto();
+#endif
 #else
     init_gray_motor_test();
 #endif
     encoder_init();
-#if APP_KEYS_ENABLED
+#if APP_MANUAL_TRACK_ENABLED
     key_init();
 #endif
     buzzer_init();
@@ -180,27 +204,28 @@ int main(void)
     while (1) {
         wheel_counts = encoder_read();
         const uint32_t now_ms = app_ms;
-#if APP_KEYS_ENABLED
+#if APP_MANUAL_TRACK_ENABLED
         const uint8_t keys = key_take_press_events();
         if (keys != 0U) {
-            track_drive_handle_keys(keys | (key_get_pressed() & KEY_3));
+            track_drive_handle_keys(keys);
             buzzer_beep(now_ms, KEY_BEEP_MS);
         }
         buzzer_update(now_ms);
 #endif
 
         if (now_ms - last_gray_ms >= GRAY_SCAN_INTERVAL_MS) {
-            gray_frame_t frame;
+            gray_frame_t frame = {0};
             last_gray_ms = now_ms;
-            const bool success = gray_read_frame(&frame);
-            if (success) {
+            gray_valid = gray_read_frame(&frame);
+            if (gray_valid) {
                 gray_samples = frame;
             }
-            gray_valid = success;
-#if APP_KEYS_ENABLED
-            track_drive_on_frame(success ? &frame : NULL);
+#if APP_AUTO_TRACK_ENABLED
+            track_drive_on_auto_frame(&frame, gray_valid);
+#elif APP_MANUAL_TRACK_ENABLED
+            track_drive_on_frame(&frame, gray_valid);
 #else
-            drive_motors_from_gray(success ? &frame : NULL);
+            drive_motors_from_gray(gray_valid ? &frame : NULL);
 #endif
         }
 
@@ -218,7 +243,7 @@ int main(void)
 void SysTick_Handler(void)
 {
     ++app_ms;
-#if APP_KEYS_ENABLED
+#if APP_MANUAL_TRACK_ENABLED
     key_tick_1ms();
 #endif
 }

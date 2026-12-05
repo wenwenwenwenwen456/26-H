@@ -11,12 +11,17 @@
 #define BLACK_LEVEL_MAX 1000
 #define BLACK_LEVEL_THRESHOLD 350
 #define POSITION_SCALE 1000
+#define POSITION_MAX 3500
 #define MAX_DUTY 1000
-#define KP 80
-#define KD 35
+#define KP 110
+#define KD 0 /* Tune proportional steering on the track before adding D. */
+#define KI (KP / 40)
+#define INTEGRAL_BAND 700
+#define INTEGRAL_DEADBAND 100
+#define I_FILTER_SHIFT 2 /* 0 disables filtering. */
 
 static const int16_t sensor_position[GRAY_CHANNEL_COUNT] = {
-    -3500, -2500, -1500, -500, 500, 1500, 2500, 3500
+    -POSITION_MAX, -2500, -1500, -500, 500, 1500, 2500, POSITION_MAX
 };
 
 static gray_frame_t white_reference;
@@ -24,10 +29,14 @@ static int32_t black_span[GRAY_CHANNEL_COUNT];
 static bool calibrated;
 static bool have_previous_position;
 static int16_t previous_position;
+static int32_t integral_term;
+static int32_t integral_source;
 
 void line_follow_reset(void)
 {
     have_previous_position = false;
+    integral_term = 0;
+    integral_source = 0;
 }
 
 bool line_follow_calibrate(const gray_frame_t *white, const gray_frame_t *black)
@@ -75,13 +84,27 @@ line_follow_output_t line_follow_step(const gray_frame_t *frame, uint16_t base_d
     }
 
     const int32_t position = weighted_position / total_weight;
+    integral_source += (position - integral_source) >> I_FILTER_SHIFT;
     const int32_t change = have_previous_position ? position - previous_position : 0;
     previous_position = (int16_t) position;
     have_previous_position = true;
 
-    const int32_t base = base_duty > MAX_DUTY ? MAX_DUTY : base_duty;
-    int32_t turn_limit = (base < MAX_DUTY - base) ? base : MAX_DUTY - base;
-    int32_t turn = (KP * position + KD * change) / POSITION_SCALE;
+    /* Outer wheel keeps the throttle; turn_limit = throttle / 2 puts the
+       inner wheel at zero when steering saturates. */
+    const int32_t throttle = base_duty > MAX_DUTY ? MAX_DUTY : base_duty;
+    const int32_t turn_limit = throttle / 2;
+    const int32_t i_limit = turn_limit / 5;
+    if (integral_source <= INTEGRAL_BAND && integral_source >= -INTEGRAL_BAND &&
+        (integral_source >= INTEGRAL_DEADBAND || integral_source <= -INTEGRAL_DEADBAND)) {
+        integral_term += KI * integral_source / POSITION_SCALE;
+        if (integral_term > i_limit) {
+            integral_term = i_limit;
+        } else if (integral_term < -i_limit) {
+            integral_term = -i_limit;
+        }
+    }
+
+    int32_t turn = (KP * position + KD * change) / POSITION_SCALE + integral_term;
     if (turn > turn_limit) {
         turn = turn_limit;
     } else if (turn < -turn_limit) {
@@ -90,7 +113,12 @@ line_follow_output_t line_follow_step(const gray_frame_t *frame, uint16_t base_d
 
     output.line_found = true;
     output.position = (int16_t) position;
-    output.left = (uint16_t) (base + turn);
-    output.right = (uint16_t) (base - turn);
+    if (turn >= 0) {
+        output.left = (uint16_t) (throttle - 2 * turn);
+        output.right = (uint16_t) throttle;
+    } else {
+        output.left = (uint16_t) throttle;
+        output.right = (uint16_t) (throttle + 2 * turn);
+    }
     return output;
 }

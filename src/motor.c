@@ -33,10 +33,18 @@ static void motor_force_pwm(DL_TIMER_CC_INDEX index, DL_TIMER_FORCE_OUT level)
         PWM_MOTOR_INST, level, DL_TIMER_FORCE_CMPL_OUT_DISABLED, index);
 }
 
+static void motor_brake_raw(unsigned int channel)
+{
+    const motor_pins_t *pins = &motor_pins[channel];
+    DL_GPIO_setPins(GPIO_MOTOR_PORT, pins->in1 | pins->in2);
+    motor_force_pwm(pins->pwm_index, DL_TIMER_FORCE_OUT_LOW);
+    motor_drive_pin[channel] = 0;
+}
+
 void motor_init(void)
 {
     for (unsigned int channel = 0; channel < MOTOR_CHANNEL_COUNT; ++channel) {
-        motor_brake((motor_channel_t) channel);
+        motor_brake_raw(channel);
         DL_TimerA_setCaptCompActUpdateMethod(PWM_MOTOR_INST,
             DL_TIMER_CCACT_UPDATE_METHOD_ZERO_EVT, motor_pins[channel].pwm_index);
     }
@@ -49,14 +57,14 @@ void motor_set_speed(motor_channel_t channel, int16_t duty_permille)
         return;
     }
     if (duty_permille == 0) {
-        motor_brake(channel);
+        motor_brake_raw(channel);
         return;
     }
 
     const motor_pins_t *pins = &motor_pins[channel];
     const uint32_t drive_pin = duty_permille > 0 ? pins->in1 : pins->in2;
     if (motor_drive_pin[channel] != drive_pin) {
-        motor_brake(channel);
+        motor_brake_raw(channel);
         // Two PWM periods allow the low override to latch before changing direction.
         delay_cycles(MOTOR_DIRECTION_GUARD_CYCLES);
         DL_GPIO_clearPins(GPIO_MOTOR_PORT, (pins->in1 | pins->in2) & ~drive_pin);
@@ -83,10 +91,7 @@ void motor_brake(motor_channel_t channel)
         return;
     }
 
-    const motor_pins_t *pins = &motor_pins[channel];
-    DL_GPIO_setPins(GPIO_MOTOR_PORT, pins->in1 | pins->in2);
-    motor_force_pwm(pins->pwm_index, DL_TIMER_FORCE_OUT_LOW);
-    motor_drive_pin[channel] = 0;
+    motor_brake_raw(channel);
 }
 
 void motor_coast(motor_channel_t channel)

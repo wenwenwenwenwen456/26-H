@@ -26,11 +26,8 @@ static void gray_select_channel(uint8_t address)
     delay_cycles(GRAY_SETTLE_US * GRAY_CYCLES_PER_US);
 }
 
-bool gray_read_channel(uint8_t channel, uint16_t *raw)
+static bool gray_read_channel_raw(uint8_t address, uint16_t *raw)
 {
-    if (channel == 0U || channel > GRAY_CHANNEL_COUNT || raw == NULL) {
-        return false;
-    }
     for (unsigned int poll = 0;
          (DL_ADC12_getStatus(ADC_GRAY_INST) & DL_ADC12_STATUS_CONVERSION_ACTIVE) != 0U;
          ++poll) {
@@ -40,7 +37,7 @@ bool gray_read_channel(uint8_t channel, uint16_t *raw)
         delay_cycles(GRAY_CYCLES_PER_US);
     }
 
-    gray_select_channel(channel - 1U);
+    gray_select_channel(address);
     DL_ADC12_clearInterruptStatus(ADC_GRAY_INST, GRAY_ADC_READY);
     DL_ADC12_enableConversions(ADC_GRAY_INST);
     DL_ADC12_startConversion(ADC_GRAY_INST);
@@ -58,6 +55,14 @@ bool gray_read_channel(uint8_t channel, uint16_t *raw)
     return false;
 }
 
+bool gray_read_channel(uint8_t channel, uint16_t *raw)
+{
+    if (channel == 0U || channel > GRAY_CHANNEL_COUNT || raw == NULL) {
+        return false;
+    }
+    return gray_read_channel_raw(channel - 1U, raw);
+}
+
 bool gray_read_frame(gray_frame_t *frame)
 {
     if (frame == NULL) {
@@ -66,7 +71,7 @@ bool gray_read_frame(gray_frame_t *frame)
 
     gray_frame_t samples;
     for (uint8_t index = 0; index < GRAY_CHANNEL_COUNT; ++index) {
-        if (!gray_read_channel(index + 1U, &samples.raw[index])) {
+        if (!gray_read_channel_raw(index, &samples.raw[index])) {
             return false;
         }
     }

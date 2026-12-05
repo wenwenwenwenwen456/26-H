@@ -51,11 +51,6 @@ void key_tick_1ms(void)
     pressed_keys = stable;
 }
 
-uint8_t key_get_pressed(void)
-{
-    return pressed_keys;
-}
-
 uint8_t key_take_press_events(void)
 {
     if (press_events == 0U) {
